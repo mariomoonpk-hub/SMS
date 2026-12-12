@@ -89,6 +89,8 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 export default function Classes() {
   const { profile, isAdmin, campus: myCampus } = useProfile();
+  // the administrator, and any user whose campus is "All Campuses", is not tied to one campus
+  const seeAll = isAdmin || !myCampus;
 
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [students, setStudents] = useState<StudentRow[]>([]);
@@ -98,12 +100,12 @@ export default function Classes() {
 
   // null = not chosen yet: a campus user starts on their own campus, the admin on All Campuses
   const [campusSel, setCampusSel] = useState<string | null>(null);
-  const campusFilter = campusSel ?? (isAdmin ? "" : myCampus);
+  const campusFilter = campusSel ?? (seeAll ? "" : myCampus);
   // the campus that a campus user is allowed to change (the admin can change every campus)
-  const canEditCampus = (campus: unknown) => isAdmin || norm(campus) === norm(myCampus);
-  const viewingOther = !isAdmin && !!myCampus && norm(campusFilter) !== norm(myCampus);
+  const canEditCampus = (campus: unknown) => seeAll || norm(campus) === norm(myCampus);
+  const viewingOther = !seeAll && !!myCampus && norm(campusFilter) !== norm(myCampus);
   // the campus where new classes, sections and promotions are saved
-  const targetCampus = isAdmin ? campusFilter : myCampus;
+  const targetCampus = seeAll ? campusFilter : myCampus;
 
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState("");
@@ -152,7 +154,7 @@ export default function Classes() {
   async function loadOthers() {
     const [a, t] = await Promise.all([supabase.from("applications").select("status,campus"), supabase.from("teachers").select("*")]);
     if (!a.error) {
-      setPendingApps((a.data || []).filter((x: any) => x.status === "Pending" && (isAdmin || norm(x.campus) === norm(myCampus))).length);
+      setPendingApps((a.data || []).filter((x: any) => x.status === "Pending" && (seeAll || norm(x.campus) === norm(myCampus))).length);
     }
     if (!t.error && t.data) {
       setTeacherRows(
@@ -164,12 +166,13 @@ export default function Classes() {
   }
 
   useEffect(() => {
-    if (!isAdmin && !myCampus) return;
+    // wait until the profile of the logged-in user is loaded
+    if (!profile) return;
     loadClasses();
     loadStudents();
     loadOthers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, myCampus]);
+  }, [profile, isAdmin, myCampus]);
 
   useEffect(() => {
     setNow(new Date());

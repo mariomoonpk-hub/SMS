@@ -428,13 +428,13 @@ export default function Dashboard() {
     const expected = mine.filter((s) => !s.is_free).reduce((t, s) => t + num(s.monthly_fee), 0);
     const ofCampus = fees.filter((r) => ck(r.campus) === ck(c.name));
     const collected = ofCampus.filter((r) => inColRange(r.paid_date)).reduce((t, r) => t + num(r.paid_amount), 0);
-    const monthCollected = ofCampus
-      .filter((r) => String(r.paid_date || "").slice(0, 7) === thisMonthKey && String(r.paid_date || "").slice(0, 10) <= day)
-      .reduce((t, r) => t + num(r.paid_amount), 0);
-    return { name: campusShort(c.name), students: mine.length, expected, collected, monthCollected, pct: pctOf(monthCollected, expected) };
+       // the percentage follows the range chosen in the dropdown: what was collected in that range / the monthly fee of the campus
+    // (All Time: the monthly fee is counted for every month of the session so far, March to the chosen month)
+    const monthsInRange = colRange === "all" ? Math.max(1, dayY * 12 + dayM - (2026 * 12 + 2) + 1) : 1;
+    return { name: campusShort(c.name), students: mine.length, expected, collected, pct: pctOf(collected, expected * monthsInRange) };
   });
   const totalCollected = campusStats.reduce((t, c) => t + c.collected, 0);
-  const maxCollected = Math.max(1, ...campusStats.map((c) => c.collected));
+  
 
   // ---------- Expenses of the three campuses ----------
   const isExpense = (e: any) => norm(e.type) === "expense";
@@ -724,13 +724,15 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full rounded-full" style={{ width: (c.collected / maxCollected) * 100 + "%", background: campusColor(c.name) }} />
+                                       <div className="h-full rounded-full" style={{ width: Math.min(100, c.pct) + "%", background: campusColor(c.name) }} />
                   </div>
                   <div className="mt-0.5 text-[0.6rem] text-slate-600">{c.students.toLocaleString()} active students</div>
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-[0.6rem] text-slate-600">% = fees collected in {monthName(thisMonthKey)} / monthly fee of the active students of the campus.</p>
+                        <p className="mt-2 text-[0.6rem] text-slate-600">
+              % = fees collected {rangeText(colRange)} / monthly fee of the active students of the campus{colRange === "all" ? " (for all the months so far)" : ""}.
+            </p>
           </Link>
         </div>
 
