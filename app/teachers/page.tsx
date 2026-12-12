@@ -147,7 +147,7 @@ export default function TeacherDashboard() {
   const [now, setNow] = useState<Date | null>(null);
 
   const [campusSel, setCampusSel] = useState<string | null>(null);
-  const campus = campusSel ?? myCampus; // shuru mein apna campus, baad mein koi bhi dekh sakte hain
+  const campus = campusSel ?? (/^\s*all\b/i.test(myCampus || "") ? "" : myCampus); // shuru mein apna campus, baad mein koi bhi dekh sakte hain
   const campusChoices = campuses;
 
   const [gender, setGender] = useState("");

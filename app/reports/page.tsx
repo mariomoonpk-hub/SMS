@@ -164,11 +164,13 @@ export default function Reports() {
   // who is logged in: the admin starts on All Campuses, a campus user starts on their own campus.
   // Everyone can switch the dropdown to look at other campuses (reports are read only).
   const { profile, isAdmin, campus: myCampus } = useProfile();
+  // the administrator, and any user whose campus is "All Campuses", is not tied to one campus
+  const seeAll = isAdmin || !myCampus;
   // null = nothing picked yet, so the default is used (admin: All Campuses, campus user: own campus)
   const [campusSel, setCampusSel] = useState<string | null>(null);
-  const campus = campusSel ?? (isAdmin ? "" : myCampus);
+  const campus = campusSel ?? (seeAll ? "" : myCampus);
   // true while a campus user is looking at other campuses (or All Campuses)
-  const viewingOthers = !isAdmin && !sameText(campus, myCampus);
+  const viewingOthers = !seeAll && !sameText(campus, myCampus);
   const [perfClass, setPerfClass] = useState("");
   const [perfPeriod, setPerfPeriod] = useState("This Month");
   const [attPeriod, setAttPeriod] = useState("This Month");
@@ -198,7 +200,7 @@ export default function Reports() {
     setResults(r.data || []);
     setStAtt(att.filter((x) => x.person_type !== "teacher"));
     setTAtt(att.filter((x) => x.person_type === "teacher"));
-    setPendingApps((a.data || []).filter((x: any) => x.status === "Pending" && (isAdmin || sameText(x.campus, myCampus))).length);
+    setPendingApps((a.data || []).filter((x: any) => x.status === "Pending" && (seeAll || sameText(x.campus, myCampus))).length);
     setLoading(false);
   }
 
@@ -208,10 +210,10 @@ export default function Reports() {
 
   useEffect(() => {
     // wait until we know who is logged in
-    if (!isAdmin && !myCampus) return;
+    if (!profile) return;
     loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, myCampus]);
+  }, [profile, myCampus]);
 
   const inCampus = (r: any) => !campus || sameText(r.campus, campus);
   const cStudents = students.filter(inCampus);
@@ -481,7 +483,7 @@ export default function Reports() {
         ...(GRADES.includes(g) ? { [gradeKey]: g } : {}),
         section: get("section"),
         [genderKey]: get("gender"),
-        campus: isAdmin ? get("campus") || campus : myCampus,
+        campus: seeAll ? get("campus") || campus : myCampus,
         status: get("status") || "Active",
       });
     }
@@ -494,7 +496,7 @@ export default function Reports() {
       alert("Upload failed: " + error.message);
       return;
     }
-    alert(out.length + " student(s) uploaded" + (!isAdmin ? " into " + myCampus : "") + ".");
+    alert(out.length + " student(s) uploaded" + (!seeAll ? " into " + myCampus : "") + ".");
     loadAll();
   }
 
@@ -523,7 +525,7 @@ export default function Reports() {
             <div className="grid size-10 place-items-center rounded-full bg-navy text-white">{(profile?.fullName || "A").trim()[0]?.toUpperCase()}</div>
             <div className="leading-tight">
               <b className="text-sm text-navy">{profile?.fullName || "Admin"}</b>
-              <small className="block text-xs text-slate-700">{isAdmin ? "Administrator" : "Campus Staff"}</small>
+              <small className="block text-xs text-slate-700">{seeAll ? "Administrator" : "Campus Staff"}</small>
             </div>
           </div>
           <div className="flex items-center gap-3 text-xs">

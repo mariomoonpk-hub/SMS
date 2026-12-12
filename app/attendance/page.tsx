@@ -115,6 +115,8 @@ export default function Attendance() {
 
   // who is logged in: the admin sees every campus, a campus user sees only their own campus
    const { profile, isAdmin, campus: myCampus, ownsCampus } = useProfile();
+  // the administrator, and any user whose campus is "All Campuses", is not tied to one campus
+  const seeAll = isAdmin || !myCampus;
 
   const [rows, setRows] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
@@ -155,7 +157,7 @@ export default function Attendance() {
 
   useEffect(() => {
     // wait until we know who is logged in
-    if (!isAdmin && !myCampus) return;
+    if (!profile) return;
        async function load() {
             const [s, t2, c] = await Promise.all([
         readAllStudents(),
@@ -170,17 +172,17 @@ export default function Attendance() {
       setTeachers((t2.data || []) as any[]);
     }
     load();
-  }, [isAdmin, myCampus]);
+  }, [profile, myCampus]);
 
   useEffect(() => {
-    if (!isAdmin && !myCampus) return;
+    if (!profile) return;
     async function loadRows() {
       setLoading(true);
       setRows(await loadAttendance(fromDate, toDate, ""));
       setLoading(false);
     }
     loadRows();
-  }, [fromDate, toDate, isAdmin, myCampus]);
+  }, [fromDate, toDate, profile, myCampus]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30000);
@@ -444,7 +446,7 @@ function printRecords() {
               </div>
               <div className="leading-tight">
                 <b className="text-base text-navy">{profile?.fullName || "Admin"}</b>
-                <small className="block text-sm text-muted">{isAdmin ? "Administrator" : "Campus Staff"}</small>
+                <small className="block text-sm text-muted">{seeAll ? "Administrator" : "Campus Staff"}</small>
               </div>
             </div>
           </div>

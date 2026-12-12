@@ -88,16 +88,17 @@ function Section({ title, icon: Icon, children }: { title: string; icon: typeof 
 export default function NewTeacherPage() {
   const router = useRouter();
     const { isAdmin, campus: myCampus } = useProfile();
+    const canPickCampus = isAdmin || !myCampus || /^\s*all\b/i.test(myCampus);
   const [form, setForm] = useState<Record<string, string>>({});
   const [photo, setPhoto] = useState<string | null>(null);
   const [files, setFiles] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   // campus user ke liye campus khud set ho jaye
   useEffect(() => {
-    if (!isAdmin && myCampus) setForm((f) => ({ ...f, campus: myCampus }));
-  }, [isAdmin, myCampus]);
+    if (!canPickCampus && myCampus) setForm((f) => ({ ...f, campus: myCampus }));
+  }, [canPickCampus, myCampus]);
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const reset = () => { setForm(!isAdmin && myCampus ? { campus: myCampus } : {}); setPhoto(null); setFiles({}); };
+  const reset = () => { setForm(!canPickCampus && myCampus ? { campus: myCampus } : {}); setPhoto(null); setFiles({}); };
 
   function renderField(f: Field) {
     return (
@@ -107,7 +108,7 @@ export default function NewTeacherPage() {
           {f.req && <span className="text-red-500"> *</span>}
         </label>
         {f.type === "select" ? (
-          f.key === "campus" && !isAdmin ? (
+          f.key === "campus" && !canPickCampus ? (
             <select className={inputCls + " cursor-not-allowed bg-slate-100"} value={myCampus} disabled>
               <option value={myCampus}>{myCampus}</option>
             </select>
@@ -154,7 +155,7 @@ if (form.emergency_contact && form.emergency_contact.replace(/\D/g, "").length !
     const { error } = await supabase.from("teachers").insert({
             
       ...form,
-            campus: isAdmin ? form.campus : myCampus,
+            campus: canPickCampus ? form.campus : myCampus,
       employee_id: form.employee_id || "T-" + String(Date.now()).slice(-6),
       experience_years: Number(form.experience_years) || 0,
       salary: Number(form.salary) || 0,

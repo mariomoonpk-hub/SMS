@@ -231,12 +231,14 @@ export default function Ledger() {
   // who is logged in: the admin can change every campus,
   // a campus user can see every campus but can only change their own campus
   const { profile, isAdmin, campus: myCampus } = useProfile();
+  // the administrator, and any user whose campus is "All Campuses", is not tied to one campus
+  const seeAll = isAdmin || !myCampus;
   // null = nothing picked yet, so the default is used (admin: All Campuses, campus user: own campus)
   const [campusSel, setCampusSel] = useState<string | null>(null);
-  const campus = campusSel ?? (isAdmin ? "" : myCampus);
+  const campus = campusSel ?? (seeAll ? "" : myCampus);
 
   // a campus user can change only the entries of their own campus (the admin: every campus)
-  const ownsEntry = (e: Entry) => isAdmin || sameText(e.campus, myCampus);
+  const ownsEntry = (e: Entry) => seeAll || sameText(e.campus, myCampus);
   // minutes left to change an entry (0 = locked). The hour is counted from the time the entry was added.
   const minutesLeft = (e: Entry) => {
     const t = addedAt(e.created_at);
@@ -252,7 +254,7 @@ export default function Ledger() {
       ? `You can only ${verb} entries of your own campus.`
       : `This entry can no longer be ${verb === "edit" ? "edited" : "deleted"}. It can be changed only within 1 hour of being added.`;
   // true while a campus user is looking at other campuses (or All Campuses)
-  const viewingOthers = !isAdmin && !sameText(campus, myCampus);
+  const viewingOthers = !seeAll && !sameText(campus, myCampus);
 
     const [period, setPeriod] = useState("month");
   const [from, setFrom] = useState(periodStart("month"));
@@ -285,7 +287,7 @@ export default function Ledger() {
   // every user receives the entries of ALL campuses (campus users get view only on the others)
   async function loadData() {
     // wait until we know who is logged in
-    if (!isAdmin && !myCampus) return;
+    if (!profile) return;
     setLoading(true);
     const [e, c] = await Promise.all([
       supabase.from("ledger_entries").select("*").order("entry_date", { ascending: true }).order("created_at", { ascending: true }),
@@ -301,7 +303,7 @@ export default function Ledger() {
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, myCampus]);
+  }, [profile, myCampus]);
 
   useEffect(() => {
     setPage(1);
@@ -457,7 +459,7 @@ export default function Ledger() {
       .update({
         entry_date: form.entry_date,
         // a campus user can never move an entry to another campus
-        campus: isAdmin ? form.campus : myCampus,
+        campus: seeAll ? form.campus : myCampus,
         description: form.description.trim(),
         type: form.type,
         category: form.category || null,
@@ -539,7 +541,7 @@ export default function Ledger() {
       const amount = Number(get(iAmount).replace(/,/g, ""));
       const entry_date = get(iDate) ? normDate(get(iDate)) : todayISO;
       // a campus user's rows always go to their own campus
-      const rowCampus = isAdmin ? get(iCampus) || campus : myCampus;
+      const rowCampus = seeAll ? get(iCampus) || campus : myCampus;
       if (!description) return skipped.push(`Row ${n + 2}: description is missing`);
       if (!type) return skipped.push(`Row ${n + 2}: type must be Income or Expense`);
       if (!amount || amount <= 0) return skipped.push(`Row ${n + 2}: amount must be greater than 0`);
@@ -564,7 +566,7 @@ export default function Ledger() {
       alert("Upload failed: " + error.message);
       return;
     }
-    alert(`${out.length} entr${out.length === 1 ? "y" : "ies"} uploaded` + (!isAdmin ? " into " + myCampus : "") + "." + (skipped.length ? `\n${skipped.length} row(s) skipped:\n` + skipped.slice(0, 8).join("\n") : ""));
+    alert(`${out.length} entr${out.length === 1 ? "y" : "ies"} uploaded` + (!seeAll ? " into " + myCampus : "") + "." + (skipped.length ? `\n${skipped.length} row(s) skipped:\n` + skipped.slice(0, 8).join("\n") : ""));
     loadData();
   }
 
@@ -626,7 +628,7 @@ export default function Ledger() {
               <div className="grid size-10 place-items-center rounded-full bg-navy text-white">{(profile?.fullName || "A").trim()[0]?.toUpperCase()}</div>
               <div className="leading-tight">
                 <b className="text-sm text-navy">{profile?.fullName || "Admin"}</b>
-                <small className="block text-xs text-slate-700">{isAdmin ? "Administrator" : "Campus Staff"}</small>
+                <small className="block text-xs text-slate-700">{seeAll ? "Administrator" : "Campus Staff"}</small>
               </div>
             </div>
           </div>
@@ -890,9 +892,9 @@ export default function Ledger() {
             </div>
             <div>
               <label className="mb-1 block font-medium text-navy">Campus *</label>
-              <select className={field + " w-full"} value={isAdmin ? form.campus : myCampus} onChange={(e) => setForm({ ...form, campus: e.target.value })} disabled={!isAdmin}>
-                {isAdmin && <option value="">Select campus</option>}
-                {(isAdmin ? campusList : campusList.filter((c) => sameText(c.name, myCampus))).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+              <select className={field + " w-full"} value={seeAll ? form.campus : myCampus} onChange={(e) => setForm({ ...form, campus: e.target.value })} disabled={!seeAll}>
+                {seeAll && <option value="">Select campus</option>}
+                {(seeAll ? campusList : campusList.filter((c) => sameText(c.name, myCampus))).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
               </select>
             </div>
             <div className="col-span-2">

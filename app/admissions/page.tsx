@@ -211,17 +211,19 @@ export default function Admissions() {
   // who is logged in: the admin can change every campus,
   // a campus user can see every campus but can only change their own campus
   const { profile, isAdmin, campus: myCampus } = useProfile();
+  // the administrator, and any user whose campus is "All Campuses", is not tied to one campus
+  const seeAll = isAdmin || !myCampus;
 
   const [applications, setApplications] = useState<Application[]>([]);
   // null = the user has not picked anything yet, so the dropdown opens on the default
   // (admin: All Campuses, campus user: their own campus)
   const [campusSel, setCampusSel] = useState<string | null>(null);
-  const campusFilter = campusSel ?? (isAdmin ? "" : myCampus);
+  const campusFilter = campusSel ?? (seeAll ? "" : myCampus);
 
   // a campus user can edit only the applications of their own campus
-  const canEdit = (a: Application) => isAdmin || sameText(a.campus, myCampus);
+  const canEdit = (a: Application) => seeAll || sameText(a.campus, myCampus);
   // true while a campus user is looking at other campuses (or All Campuses)
-  const viewingOthers = !isAdmin && !sameText(campusFilter, myCampus);
+  const viewingOthers = !seeAll && !sameText(campusFilter, myCampus);
 
   // view / edit windows
   const [modal, setModal] = useState<null | "view" | "edit">(null);
@@ -350,7 +352,7 @@ export default function Admissions() {
       } else payload[f.key] = v;
     });
     // a campus user can never move an application to another campus
-    if (!isAdmin) payload.campus = myCampus;
+    if (!seeAll) payload.campus = myCampus;
         // decided_at sirf pehli dafa set hoga, wapas Pending karne par bhi reset nahi hoga
     if (payload.status && payload.status !== "Pending" && !active.decided_at && "decided_at" in active) {
       payload.decided_at = new Date().toISOString();
@@ -478,7 +480,7 @@ export default function Admissions() {
       else if (["f", "female", "girl"].includes(g)) rec.gender = "Girl";
       rec.status = "Pending";
       // a campus user can only upload applications into their own campus
-      if (!isAdmin) rec.campus = myCampus;
+      if (!seeAll) rec.campus = myCampus;
       else if (!rec.campus && campusFilter) rec.campus = campusFilter;
       if (!rec.application_date) rec.application_date = today;
       out.push(rec);
@@ -665,7 +667,7 @@ export default function Admissions() {
   const viewTable = active ? applicationTable([active]) : null;
   const shownFields = active ? EDIT_FIELDS.filter((f) => f.always || f.key in active) : [];
   // campuses offered in the edit window
-  const editCampuses = isAdmin ? CAMPUSES : CAMPUSES.filter((c) => sameText(c, myCampus));
+  const editCampuses = seeAll ? CAMPUSES : CAMPUSES.filter((c) => sameText(c, myCampus));
 
   return (
         <main className="flex flex-col gap-3 px-4 pb-4 pt-2">
@@ -697,7 +699,7 @@ export default function Admissions() {
               </div>
               <div className="leading-tight">
                 <b className="text-sm text-navy">{profile?.fullName || "Admin"}</b>
-                <small className="block text-xs text-slate-700">{isAdmin ? "Administrator" : "Campus Staff"}</small>
+                <small className="block text-xs text-slate-700">{seeAll ? "Administrator" : "Campus Staff"}</small>
               </div>
             </div>
           </div>
@@ -882,11 +884,11 @@ export default function Admissions() {
                 ) : f.kind === "campus" ? (
                   <select
                     className={field + " w-full"}
-                    value={isAdmin ? editForm[f.key] ?? "" : myCampus}
-                    disabled={!isAdmin}
+                    value={seeAll ? editForm[f.key] ?? "" : myCampus}
+                    disabled={!seeAll}
                     onChange={(e) => setEditForm({ ...editForm, [f.key]: e.target.value })}
                   >
-                    {isAdmin && <option value="">Select campus</option>}
+                    {seeAll && <option value="">Select campus</option>}
                     {editCampuses.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 ) : f.kind === "status" ? (

@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { useState, useEffect } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { Search, FileText, ListChecks, Download, Printer, Info, ArrowLeft } from "lucide-react";
 import { campuses } from "@/components/campusData";
@@ -19,6 +20,34 @@ const PASS_PERCENT = 40; // is se kam percentage par Fail
 const card = "rounded-xl bg-white shadow-sm";
 const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500";
 const campusList = campuses.filter((c) => c.name !== "All Campuses");
+
+
+// Supabase se tamam records 1000-1000 ke batches mein load karein
+async function fetchAllRows(tableName: string) {
+  const allRows: any[] = [];
+  const batchSize = 1000;
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from(tableName)
+      .select("*")
+      .range(from, from + batchSize - 1);
+
+    if (error) {
+      throw new Error(`Could not load ${tableName}: ${error.message}`);
+    }
+
+    const batch = data || [];
+    allRows.push(...batch);
+
+    if (batch.length < batchSize) break;
+
+    from += batchSize;
+  }
+
+  return allRows;
+}
 
 const K = {
   sid: ["student_id"],
@@ -71,21 +100,37 @@ export default function GenerateResultCard() {
   const [showFull, setShowFull] = useState(false);
   const [fit, setFit] = useState(1);
 
-  useEffect(() => {
-    (async () => {
-      const [r, s, c] = await Promise.all([
-        supabase.from(TABLE).select("*"),
-        supabase.from("students").select("*"),
-        supabase.from("classes").select("*"),
+  
+useEffect(() => {
+  let active = true;
+
+  (async () => {
+    try {
+      const [allResults, allStudents, allClasses] = await Promise.all([
+        fetchAllRows(TABLE),
+        fetchAllRows("students"),
+        fetchAllRows("classes"),
       ]);
-      setClassRows(c.data || []);
-      if (r.error) alert("Could not load results: " + r.error.message);
-      if (s.error) console.log(s.error);
-      setResults(r.data || []);
-      setStudents(s.data || []);
-      setLoading(false);
-    })();
-  }, []);
+
+      if (!active) return;
+
+      setResults(allResults);
+      setStudents(allStudents);
+      setClassRows(allClasses);
+    } catch (error: any) {
+      if (active) {
+        alert(error.message || "Data load nahi ho saka.");
+      }
+    } finally {
+      if (active) setLoading(false);
+    }
+  })();
+
+  return () => {
+    active = false;
+  };
+}, []);
+
 
   // har dropdown ki list exam_results ki asal rows se banti hai, aur upar wale filters ke mutabiq badalti hai
   const gKey = (v: unknown) => String(v ?? "").trim().replace(/^(grade|class)\s*/i, "").toLowerCase();
@@ -205,6 +250,245 @@ export default function GenerateResultCard() {
   }
 }
 
+
+async function downloadAllPdf() {
+  if (!applied || groupList.length === 0) {
+    alert("Please click Fetch Result first.");
+    return;
+  }
+
+  const studentsWithMarks = [...groupList]
+    .filter((g) =>
+      g.list.some((r) => String(get(r, K.obtained)).trim() !== "")
+    )
+    .sort((a, b) => {
+      const aRow = a.list[0];
+      const bRow = b.list[0];
+
+      const cls = classShort(get(aRow, K.cls)).localeCompare(
+        classShort(get(bRow, K.cls)),
+        undefined,
+        { numeric: true }
+      );
+      if (cls !== 0) return cls;
+
+      const section = String(get(aRow, K.section)).localeCompare(
+        String(get(bRow, K.section)),
+        undefined,
+        { numeric: true }
+      );
+      if (section !== 0) return section;
+
+      return String(get(aRow, K.roll)).localeCompare(
+        String(get(bRow, K.roll)),
+        undefined,
+        { numeric: true }
+      );
+    });
+
+  const skipped = groupList.length - studentsWithMarks.length;
+
+  if (studentsWithMarks.length === 0) {
+    alert("No students have entered marks.");
+    return;
+  }
+
+  if (
+    studentsWithMarks.length > 150 &&
+    !window.confirm(
+      `${studentsWithMarks.length} cards will be added to PDF. Continue?`
+    )
+  ) return;
+
+  const previousKey = selectedKey;
+  const previousFit = fit;
+  const pdf = new jsPDF("p", "mm", "a4");
+
+  try {
+    // Full Screen mode change nahi karna
+    setFit(1);
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    for (let i = 0; i < studentsWithMarks.length; i++) {
+   flushSync(() => {
+  setSelectedKey(studentsWithMarks[i].key);
+});
+
+await new Promise((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(resolve))
+);
+
+      const el = document.getElementById("result-card");
+
+      if (!el) {
+        throw new Error("Student result card not found.");
+      }
+
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        backgroundColor: "#ffffff",
+        useCORS: true,
+      });
+
+      if (i > 0) pdf.addPage();
+
+      const pageW = pdf.internal.pageSize.getWidth() - 20;
+      const pageH = pdf.internal.pageSize.getHeight() - 20;
+
+      let imgW = pageW;
+      let imgH = (canvas.height * imgW) / canvas.width;
+
+      if (imgH > pageH) {
+        imgH = pageH;
+        imgW = (canvas.width * imgH) / canvas.height;
+      }
+
+      pdf.addImage(
+        canvas.toDataURL("image/png"),
+        "PNG",
+        (pdf.internal.pageSize.getWidth() - imgW) / 2,
+        (pdf.internal.pageSize.getHeight() - imgH) / 2,
+        imgW,
+        imgH
+      );
+    }
+
+    pdf.save("all-students-result-cards.pdf");
+
+    alert(
+      `${studentsWithMarks.length} result cards PDF mein add ho gaye. ${skipped} students skip hue.`
+    );
+  } catch (error: any) {
+    alert(error.message || "PDF create nahi ho saki.");
+  } finally {
+    setSelectedKey(previousKey);
+    setFit(previousFit);
+  }
+}
+
+
+
+async function printAll() {
+  if (!applied || groupList.length === 0) {
+    alert("Please click Fetch Result first.");
+    return;
+  }
+
+  const studentsWithMarks = groupList
+    .filter((g) =>
+      g.list.some((r) => String(get(r, K.obtained)).trim() !== "")
+    )
+    .sort((a, b) => {
+      const aRow = a.list[0];
+      const bRow = b.list[0];
+
+      const classSort = classShort(get(aRow, K.cls)).localeCompare(
+        classShort(get(bRow, K.cls)),
+        undefined,
+        { numeric: true }
+      );
+
+      if (classSort !== 0) return classSort;
+
+      const sectionSort = String(get(aRow, K.section)).localeCompare(
+        String(get(bRow, K.section)),
+        undefined,
+        { numeric: true }
+      );
+
+      if (sectionSort !== 0) return sectionSort;
+
+      return String(get(aRow, K.roll)).localeCompare(
+        String(get(bRow, K.roll)),
+        undefined,
+        { numeric: true }
+      );
+    });
+
+  const skipped = groupList.length - studentsWithMarks.length;
+
+  if (studentsWithMarks.length === 0) {
+    alert("No students have entered marks.");
+    return;
+  }
+
+  if (
+    studentsWithMarks.length > 150 &&
+    !window.confirm(
+      `${studentsWithMarks.length} cards will be printed. Continue?`
+    )
+  ) {
+    return;
+  }
+
+  const previousKey = selectedKey;
+  const container = document.createElement("div");
+  container.id = "bulk-print-container";
+
+  document.body.appendChild(container);
+  document.body.classList.add("bulk-printing");
+
+  try {
+    for (const student of studentsWithMarks) {
+flushSync(() => {
+  setSelectedKey(student.key);
+});
+
+await new Promise((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(resolve))
+);
+
+      const currentCard = document.getElementById("result-card");
+
+      if (!currentCard) {
+        throw new Error(`Result card not found for ${student.name}`);
+      }
+
+      const page = document.createElement("div");
+      page.className = "bulk-print-page";
+
+      const clone = currentCard.cloneNode(true) as HTMLElement;
+
+      clone.removeAttribute("id");
+      clone.classList.add("bulk-result-card");
+
+      clone.style.width = "210mm";
+      clone.style.height = "297mm";
+      clone.style.maxWidth = "none";
+      clone.style.aspectRatio = "auto";
+      clone.style.position = "relative";
+      clone.style.margin = "0 auto";
+
+      page.appendChild(clone);
+      container.appendChild(page);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const cleanup = () => {
+  container.remove();
+  document.body.classList.remove("bulk-printing");
+  setSelectedKey(previousKey);
+};
+
+    window.addEventListener("afterprint", cleanup, { once: true });
+
+    window.print();
+
+    alert(
+      `${studentsWithMarks.length} cards print ke liye ready hain. ${skipped} students skip hue kyun ke unke marks enter nahi the.`
+    );
+  } catch (error: any) {
+    container.remove();
+    document.body.classList.remove("bulk-printing");
+    setSelectedKey(previousKey);
+    alert(error.message || "Print preparation failed.");
+  }
+}
+
+
+
   // Result card ke rang
   const NAVY = "#0b3a7a";
   const HEAD = "#0a3f82";
@@ -222,7 +506,49 @@ export default function GenerateResultCard() {
   #result-overlay { position: absolute !important; inset: 0 !important; overflow: visible !important; background: white !important; }
   #result-overlay > div, #result-overlay > div > div { overflow: visible !important; padding: 0 !important; }
   #result-card { position: absolute; left: 0; top: 0; width: 210mm !important; max-width: none !important; height: 297mm !important; aspect-ratio: auto !important; }
-}`}</style>
+
+  #bulk-print-container,
+  #bulk-print-container * {
+    visibility: visible !important;
+  }
+    body.bulk-printing #result-card,
+body.bulk-printing #result-card * {
+  visibility: hidden !important;
+}
+
+  #bulk-print-container {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    background: white !important;
+  }
+
+  .bulk-print-page {
+    width: 210mm;
+    height: 297mm;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .bulk-print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .bulk-result-card {
+    width: 210mm !important;
+    height: 297mm !important;
+    max-width: none !important;
+    aspect-ratio: auto !important;
+    position: relative !important;
+    margin: 0 auto !important;
+  }
+
+  }`
+
+}</style>
 
       <section className="flex items-start justify-between gap-3 print:hidden">
         <div>
@@ -298,6 +624,28 @@ export default function GenerateResultCard() {
         <div className={card + " p-5"}>
           <div className="mb-4 flex items-center gap-3 print:hidden">
             <h3 className="mr-auto flex items-center gap-2 text-lg font-bold text-navy"><FileText className="size-5 text-brand" /> Result Card Preview</h3>
+
+
+<button
+  type="button"
+  onClick={downloadAllPdf}
+  disabled={!selected}
+  className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+>
+  <Download className="size-4" /> Download All PDF
+</button>
+
+
+<button
+  type="button"
+  onClick={printAll}
+  disabled={!selected}
+  className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-navy disabled:opacity-50"
+>
+  <Printer className="size-4" /> Print All
+</button>
+
+
             {selected && (
               <button type="button" onClick={() => setShowFull(true)} className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-navy">
                 Full Screen

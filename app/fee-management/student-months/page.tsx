@@ -35,7 +35,9 @@ const badge: Record<MonthState, string> = {
 const badgeText: Record<MonthState, string> = { paid: "Paid", partial: "Partial", pending: "Unpaid", upcoming: "Upcoming", none: "No record" };
 
 export default function StudentFeeMonths() {
-  const { isAdmin, campus: myCampus } = useProfile();
+  const { profile, isAdmin, campus: myCampus } = useProfile();
+  // a user of "All Campuses" (or the admin) works with every campus
+  const seeAll = isAdmin || (!!profile && (!myCampus || /^all\b/i.test(myCampus)));
 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<any[]>([]);
@@ -51,7 +53,7 @@ export default function StudentFeeMonths() {
   // search students (a campus user only finds the students of their own campus)
   useEffect(() => {
     const q = query.trim().replace(/[,()%*]/g, " ").trim();
-    if (q.length < 2 || (!isAdmin && !myCampus)) {
+    if (q.length < 2 || !profile) {
       setResults([]);
       return;
     }
@@ -63,7 +65,7 @@ export default function StudentFeeMonths() {
         .or(`name.ilike.%${q}%,father_name.ilike.%${q}%,registration_number.ilike.%${q}%`)
         .order("name")
         .limit(15);
-      if (!isAdmin) req = req.ilike("campus", myCampus);
+      if (!seeAll) req = req.ilike("campus", myCampus);
       const { data, error: err } = await req;
       setSearching(false);
       if (err) {
@@ -74,7 +76,7 @@ export default function StudentFeeMonths() {
       setResults(data || []);
     }, 300);
     return () => clearTimeout(t);
-  }, [query, isAdmin, myCampus]);
+  }, [query, seeAll, profile?.id]);
 
   // load the monthly fee rows of the selected student
   async function pick(s: any) {

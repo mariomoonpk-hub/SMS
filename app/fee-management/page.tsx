@@ -161,9 +161,11 @@ export default function FeeManagement() {
   const { profile, isAdmin, campus: myCampus } = useProfile();
   // null = nothing picked yet, so the default is used (admin: All Campuses, campus user: own campus)
   const [campusSel, setCampusSel] = useState<string | null>(null);
-  const campus = campusSel ?? (isAdmin ? "" : myCampus);
+  // a user of "All Campuses" (or the admin) works with every campus
+  const seeAll = isAdmin || (!!profile && (!myCampus || /^all\b/i.test(myCampus)));
+  const campus = campusSel ?? (seeAll ? "" : myCampus);
   // true while a campus user is looking at other campuses (or All Campuses)
-  const viewingOthers = !isAdmin && !sameText(campus, myCampus);
+  const viewingOthers = !seeAll && !sameText(campus, myCampus);
 
   const [chartRange, setChartRange] = useState(6);
   const [classRange, setClassRange] = useState(6);
@@ -187,7 +189,7 @@ export default function FeeManagement() {
   // every user receives the data of ALL campuses (campus users get view only on the others)
   useEffect(() => {
     // wait until we know who is logged in
-    if (!isAdmin && !myCampus) return;
+    if (!profile) return;
     async function load() {
       const [f, s] = await Promise.all([readAll("student_fees"), readAll("students")]);
       setFees(f);
@@ -195,7 +197,7 @@ export default function FeeManagement() {
       setLoading(false);
     }
     load();
-  }, [isAdmin, myCampus]);
+  }, [profile?.id, isAdmin, myCampus]);
 
   useEffect(() => {
     setNow(new Date());
@@ -323,7 +325,7 @@ export default function FeeManagement() {
     const soonISO = toISO(soon);
     const map = new Map<string, Recipient>();
     // a campus user can send reminders only to the students of their own campus
-    const reminderCampus = isAdmin ? remCampus : myCampus;
+    const reminderCampus = seeAll ? remCampus : myCampus;
     fees.forEach((r) => {
       const pend = pendingOf(r);
       if (pend <= 0) return;
@@ -351,7 +353,7 @@ export default function FeeManagement() {
 
   function openReminder() {
     setRemStep("form");
-    setRemCampus(isAdmin ? campus : myCampus);
+    setRemCampus(seeAll ? campus : myCampus);
     setRemClass("");
     setRemType("due");
     setRemTemplate("Payment Reminder - Due Soon");
@@ -381,7 +383,7 @@ export default function FeeManagement() {
     setRemBusy(true);
     const channels = [viaSms && "SMS", viaEmail && "Email", viaWa && "WhatsApp"].filter(Boolean).join(", ");
     const { error } = await supabase.from("fee_reminders").insert({
-      campus: (isAdmin ? remCampus : myCampus) || "All Campuses",
+      campus: (seeAll ? remCampus : myCampus) || "All Campuses",
       grade: remClass || "All Classes",
       reminder_type: remType === "due" ? "Due Soon" : remType === "overdue" ? "Overdue" : "Custom",
       message: remMessage.trim(),
@@ -710,9 +712,9 @@ export default function FeeManagement() {
                       <label className="mb-1 block text-xs font-medium text-navy">Select Campus</label>
                       <div className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-navy">
                         <Building2 className="size-4 text-brand" />
-                        <select className="w-full bg-transparent outline-none" value={isAdmin ? remCampus : myCampus} onChange={(e) => setRemCampus(e.target.value)} disabled={!isAdmin}>
-                          {isAdmin && <option value="">All Campuses</option>}
-                          {(isAdmin ? campusList : campusList.filter((c) => sameText(c.name, myCampus))).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                        <select className="w-full bg-transparent outline-none" value={seeAll ? remCampus : myCampus} onChange={(e) => setRemCampus(e.target.value)} disabled={!seeAll}>
+                          {seeAll && <option value="">All Campuses</option>}
+                          {(seeAll ? campusList : campusList.filter((c) => sameText(c.name, myCampus))).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                         </select>
                       </div>
                     </div>

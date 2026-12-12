@@ -99,6 +99,8 @@ export default function TeacherAttendance() {
   const [loading, setLoading] = useState(true);
     // who is logged in: the admin sees every campus, a campus user sees only their own campus
   const { profile, isAdmin, campus: myCampus, ownsCampus } = useProfile();
+  // the administrator, and any user whose campus is "All Campuses", is not tied to one campus
+  const seeAll = isAdmin || !myCampus;
   const [campusSel, setCampusSel] = useState<string | null>(null);
   const campus = campusSel ?? myCampus; // shuru mein apna campus, baad mein koi bhi dekh sakte hain
   const [gender, setGender] = useState("");
@@ -124,7 +126,7 @@ useEffect(() => {
 
   useEffect(() => {
     // wait until we know who is logged in
-    if (!isAdmin && !myCampus) return;
+    if (!profile) return;
    Promise.all([supabase.from("teachers").select("*"), supabase.from("staff").select("*")]).then(([t, s]) => {
     if (t.error) console.log(t.error);
     if (s.error) console.log(s.error);
@@ -133,9 +135,9 @@ useEffect(() => {
       ...((s.data || []) as any[]).map((x) => ({ ...x, _type: "staff" })),
     ]);
   });
-  }, [isAdmin, myCampus]);
+  }, [profile, myCampus]);
   useEffect(() => {
-        if (!isAdmin && !myCampus) return;
+        if (!profile) return;
     let cancelled = false;
     async function loadRows() {
       setLoading(true);
@@ -149,7 +151,7 @@ useEffect(() => {
     return () => {
       cancelled = true;
     };
-    }, [fromDate, toDate, isAdmin, myCampus]);
+    }, [fromDate, toDate, profile, myCampus]);
 
   // teacher details (CNIC, phone, gender) attendance rows ke saath naam se jorte hain
   const nameOf = (t: any) => t.name ?? t.full_name ?? t.teacher_name ?? "";
@@ -262,7 +264,7 @@ const sel = fromDate ? new Date(fromDate + "T00:00:00") : new Date();
                         <div className="grid size-9 place-items-center rounded-full bg-navy text-white">{(profile?.fullName || "A").trim()[0]?.toUpperCase()}</div>
             <div className="leading-tight">
               <b className="text-sm text-navy">{profile?.fullName || "Admin"}</b>
-              <small className="block text-xs text-muted">{isAdmin ? "Administrator" : "Campus Staff"}</small>
+              <small className="block text-xs text-muted">{seeAll ? "Administrator" : "Campus Staff"}</small>
             </div>
           </div>
         </div>

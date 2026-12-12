@@ -225,6 +225,8 @@ export default function CollectFee() {
   // who is logged in: every user can collect the fee of a student of ANY campus.
   // New fee records are created automatically only for the user's own campus (the admin: every campus).
   const { profile, isAdmin, campus: myCampus, can, canEditCampus } = useProfile();
+  // a user of "All Campuses" (or the admin) works with every campus
+  const seeAll = isAdmin || (!!profile && (!myCampus || /^all\b/i.test(myCampus)));
 
   const [students, setStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -233,7 +235,7 @@ export default function CollectFee() {
   const [term, setTerm] = useState("");
   // null = nothing picked yet, so the default is used (admin: All Campuses, campus user: own campus)
   const [fCampus, setFCampus] = useState<string | null>(null);
-  const campusFilter = fCampus ?? (isAdmin ? "" : myCampus);
+  const campusFilter = fCampus ?? (seeAll ? "" : myCampus);
   const [fClass, setFClass] = useState("");
 
   const [student, setStudent] = useState<any | null>(null);
@@ -315,7 +317,7 @@ export default function CollectFee() {
   const [collectedAt, setCollectedAt] = useState<Record<string, string>>({});
 
   // fee records are created automatically only for the user's own campus (the admin: every campus)
-  const ownsStudent = (s: any) => isAdmin || sameText(s?.campus, myCampus);
+  const ownsStudent = (s: any) => seeAll || sameText(s?.campus, myCampus);
   // the picked student belongs to another campus
   const otherCampus = !!student && !ownsStudent(student);
   // the owner decides in Settings > Roles & Permissions: may this user collect fees, and in which campuses
@@ -607,7 +609,7 @@ export default function CollectFee() {
 
   // the checks that are the same for the full and the partial payment, then the challan preview
   function startCollect(customTotal?: number) {
-    if (isAdmin && !recvCampus) return setError("Please choose the campus where you are receiving this fee (Received At).");
+    if (seeAll && !recvCampus) return setError("Please choose the campus where you are receiving this fee (Received At).");
     const txnErr = transactionIdError(method, txnId);
     if (txnErr) return setError(txnErr);
     if (!payDate || payDate > toISO(new Date())) return setError("Please choose a valid payment date (it cannot be in the future).");
@@ -800,7 +802,7 @@ export default function CollectFee() {
           method: payMethod,
           paidDate: today,
           transactionId: payTxn,
-          collectedCampus: isAdmin ? recvCampus : undefined,
+          collectedCampus: seeAll ? recvCampus : undefined,
         })
       );
       if (collectErr) setError("Fee was collected, but the collection record could not be saved: " + collectErr.message);
@@ -1181,7 +1183,7 @@ export default function CollectFee() {
                         <input type="date" disabled={previewing} className={input + " min-w-40 py-2"} value={payDate} max={toISO(new Date())} onChange={(e) => setPayDate(e.target.value)} />
                       </label>
                       {/* only the admin chooses where the fee is received; a campus user uses their own campus */}
-                      {isAdmin && (
+                      {seeAll && (
                         <label className="flex flex-col gap-1 text-xs text-navy">Received At (Campus)
                           <select className={input + " min-w-40 py-2"} disabled={previewing} value={recvCampus} onChange={(e) => chooseRecvCampus(e.target.value)}>
                             <option value="">Choose campus...</option>

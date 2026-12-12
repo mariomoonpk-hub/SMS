@@ -199,9 +199,11 @@ export default function GenerateChallan() {
 
   // print the challans of a whole class
   // the whole-class print starts on the user's own campus (a campus user can still choose another campus)
-  const { isAdmin, campus: myCampus, can } = useProfile();
+  const { profile, isAdmin, campus: myCampus, can } = useProfile();
+  // a user of "All Campuses" (or the admin) works with every campus
+  const seeAll = isAdmin || (!!profile && (!myCampus || /^all\b/i.test(myCampus)));
   const [bkCampusSel, setBkCampusSel] = useState<string | null>(null);
-  const bkCampus = bkCampusSel ?? (isAdmin ? "" : myCampus);
+  const bkCampus = bkCampusSel ?? (seeAll ? "" : myCampus);
   const setBkCampus = (v: string) => setBkCampusSel(v);
   const [bkClass, setBkClass] = useState("");
   const [bkSection, setBkSection] = useState("");
@@ -366,7 +368,7 @@ export default function GenerateChallan() {
     for (let i = 0; i < list.length; i += 8) {
       setBkBusy(`Preparing fees ${Math.min(i + 8, list.length)}/${list.length}...`);
       // new monthly fee records are created only for the user's own campus (the admin: every campus)
-      await Promise.all(list.slice(i, i + 8).map((s) => (isAdmin || sameText(s.campus, myCampus) ? ensureFees(s) : Promise.resolve())));
+      await Promise.all(list.slice(i, i + 8).map((s) => (seeAll || sameText(s.campus, myCampus) ? ensureFees(s) : Promise.resolve())));
     }
     // 2) read the fees again and build the challans
     setBkBusy("Preparing challans...");
@@ -480,7 +482,7 @@ export default function GenerateChallan() {
       );
     }
     setFamBusy("Loading the fee of the children...");
-        await Promise.all(members.map((s) => (!s.is_free && (isAdmin || sameText(s.campus, myCampus)) ? ensureFees(s) : Promise.resolve())));
+        await Promise.all(members.map((s) => (!s.is_free && (seeAll || sameText(s.campus, myCampus)) ? ensureFees(s) : Promise.resolve())));
     const ids = members.map((s) => String(s.id));
     const { data } = await supabase.from("student_fees").select("*").in("student_id", ids);
     if (data) setFees((prev) => [...prev.filter((r) => !ids.includes(String(r.student_id))), ...data]);
@@ -517,7 +519,7 @@ export default function GenerateChallan() {
     if (await setStudentFamily(s, famCode)) {
       setFamMsg(`${nameOf(s)} was added to family ${famCode}.`);
       setFamAddQ("");
-            if (!s.is_free && (isAdmin || sameText(s.campus, myCampus))) await ensureFees(s);
+            if (!s.is_free && (seeAll || sameText(s.campus, myCampus))) await ensureFees(s);
       const { data } = await supabase.from("student_fees").select("*").eq("student_id", s.id);
       if (data) setFees((prev) => [...prev.filter((r) => String(r.student_id) !== String(s.id)), ...data]);
     }
@@ -670,7 +672,7 @@ export default function GenerateChallan() {
         </div>
         {bkBusy && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{bkBusy}</p>}
         {bkMsg && <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-navy">{bkMsg}</p>}
-        {!isAdmin && !!bkCampus && !sameText(bkCampus, myCampus) && (
+        {!seeAll && !!bkCampus && !sameText(bkCampus, myCampus) && (
           <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
             Monthly fee records are created only for <b>{myCampus}</b>. For other campuses, challans are printed only for students who already have a pending monthly fee.
           </p>
